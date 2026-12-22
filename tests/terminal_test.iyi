@@ -1,0 +1,49 @@
+module tests/terminal_test
+
+import std/process::{Process}
+import src/core/terminal::{Terminal}
+
+def assert_eq(actual, expected, msg : String) : Nil
+  raise "Assertion failed: #{msg} (expected: #{expected.inspect}, got: #{actual.inspect})" unless actual == expected
+end
+
+def return_from_block : Nil
+  Terminal.with_raw_mode do
+    STDOUT.write("block")
+    return
+  end
+end
+
+# `Terminal` writes straight to standard output, so each case reads it from a child: this same
+# program, given the way to leave the block as its argument. The mouse is not covered: it is only
+# turned on when standard input is a terminal, and `iyi test` does not give its programs one.
+case Program.args.first?
+when "end"
+  Terminal.with_raw_mode { STDOUT.write("block") }
+  exit
+when "return"
+  return_from_block
+  exit
+when "panic"
+  Terminal.with_raw_mode do
+    STDOUT.write("block")
+    raise "leaving the block by a panic"
+  end
+when "cursor kept"
+  Terminal.with_raw_mode(hide_cursor_on_enter: false) { STDOUT.write("block") }
+  exit
+end
+
+def output_of(way : String) : String
+  Process.run(Process.executable || "", [way]).or_panic.stdout
+end
+
+test "Terminal.with_raw_mode keeps the cursor hidden until its block is left, however it is left" do
+  ["end", "return", "panic"].each do |way|
+    assert_eq(output_of(way), "\e[?25lblock\e[?25h", "output when the block is left by #{way}")
+  end
+end
+
+test "Terminal.with_raw_mode leaves the cursor alone when asked not to hide it" do
+  assert_eq(output_of("cursor kept"), "block", "no cursor sequence is written")
+end

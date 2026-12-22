@@ -76,12 +76,14 @@ pub struct Terminal
     if hide_cursor_on_enter
       hide_cursor
     end
-    defer show_cursor if hide_cursor_on_enter
+    # A `defer` runs at the end of the block it stands in, and the body of a trailing `if` is
+    # such a block: without the parentheses these two run before the `yield`.
+    defer (show_cursor if hide_cursor_on_enter)
 
     if Term.tty?(STDIN)
       outcome = Term.raw(STDIN) do
         enable_mouse if mouse
-        defer disable_mouse if mouse
+        defer (disable_mouse if mouse)
         yield
       end
       case outcome
